@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>IncidentIQ | Production Support</title>
+
+    <!-- Browser Tab Logo -->
+    <link rel="icon" type="image/png"
+          href="{{ url_for('static', filename='favicon.png') }}">
+
+    <!-- CSS File -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <!-- LOGIN AND REGISTRATION -->
+    <div id="auth" class="auth">
+
+        <div class="panel login">
+
+            <h1>◈ Incident<span>IQ</span></h1>
+
+            <p>Production support command center</p>
+
+            <div class="tabs">
+                <button id="loginTab" onclick="authMode(false)">Login</button>
+                <button id="registerTab" onclick="authMode(true)">Register</button>
+            </div>
+
+            <form id="authForm">
+
+                <label id="nameWrap" hidden>
+                    Full Name
+                    <input id="authName" autocomplete="name">
+                </label>
+
+                <label>
+                    Email
+                    <input id="authEmail"
+                           type="email"
+                           required
+                           autocomplete="email">
+                </label>
+
+                <label>
+                    Password
+                    <input id="authPassword"
+                           type="password"
+                           required
+                           minlength="8"
+                           autocomplete="current-password">
+                </label>
+
+                <label id="roleWrap" hidden>
+                    Role
+                    <select id="authRole">
+                        <option value="engineer">Engineer</option>
+                        <option value="admin">
+                            Admin (first account or authorized admin)
+                        </option>
+                    </select>
+                </label>
+
+                <button class="primary" id="authSubmit" type="submit">
+                    Login
+                </button>
+
+            </form>
+
+            <p class="hint">
+                Create the first account as Admin, then register engineers.
+            </p>
+
+        </div>
+
+    </div>
+
+
+    <!-- MAIN APPLICATION -->
+    <div id="app" hidden>
+
+        <!-- SIDEBAR -->
+        <aside>
+
+            <h2>◈ Incident<span>IQ</span></h2>
+
+            <p class="muted">SUPPORT OPERATIONS</p>
+
+            <nav>
+
+    <button type="button" data-view="dashboard">
+        ▦ Dashboard
+    </button>
+
+    <button type="button" data-view="incidents">
+        ▤ Incidents
+    </button>
+
+    <button type="button" data-view="monitor">
+        ◉ Application Monitoring
+    </button>
+
+    <button type="button" data-view="sla">
+        ◷ SLA Management
+    </button>
+
+    <button type="button" data-view="guide">
+        ☷ Troubleshooting
+    </button>
+
+    <button type="button" data-view="chat">
+        ✦ Chatbot Assistant
+    </button>
+
+    <button
+        type="button"
+        data-view="users"
+        id="userManagementButton"
+        hidden
+    >
+        👥 User Management
+    </button>
+
+    <button type="button" data-view="settings">
+        ⚙ Settings
+    </button>
+
+</nav>
+
+            <!-- USER INFORMATION -->
+            <div class="sidebottom">
+
+                <span id="identity"></span>
+
+                <button type="button" id="logout">
+                    Log out ↗
+                </button>
+
+            </div>
+
+        </aside>
+
+
+        <!-- MAIN CONTENT -->
+        <main>
+
+            <!-- HEADER -->
+            <header>
+
+                <div>
+
+                    <small>
+                        PRODUCTION SUPPORT /
+                        <span id="breadcrumb">DASHBOARD</span>
+                    </small>
+
+                    <h1 id="heading">Dashboard</h1>
+
+                </div>
+
+                <div class="pill">
+                    ● System Console
+                </div>
+
+            </header>
+
+
+            <!-- SUCCESS AND ERROR MESSAGES -->
+            <div id="notice"
+                 role="status"
+                 aria-live="polite">
+            </div>
+
+
+            <!-- DYNAMIC DASHBOARD CONTENT -->
+            <section id="content">
+            </section>
+
+
+            <!-- FOOTER -->
+            <footer>
+                © 2026 IncidentIQ |
+                Production Support Operations |
+                Built with Python, Flask & PostgreSQL
+            </footer>
+
+        </main>
+
+    </div>
+
+
+    <!-- ================= FLOATING CHATBOT ================= -->
+
+<div id="floatingChatbot">
+
+    <!-- Floating Chat Button -->
+    <button
+    type="button"
+    id="chatbotToggle"
+    aria-label="Open IncidentIQ Chatbot"
+    aria-expanded="false"
+    aria-controls="chatbotWindow"
+>
+    ✦
+</button>
+
+    <!-- Chat Window -->
+    <div id="chatbotWindow" hidden>
+
+        <div class="chatbot-header">
+
+            <div>
+                <h3>✦ IncidentIQ Assistant</h3>
+                <small>Production Support Chatbot</small>
+            </div>
+
+            <button
+                type="button"
+                id="chatbotClose"
+                aria-label="Close chatbot"
+            >
+                ✕
+            </button>
+
+        </div>
+
+        <!-- Chat Messages -->
+        <div
+            id="floatingChatMessages"
+            role="log"
+            aria-live="polite"
+            aria-label="Chat messages"
+        >
+            <div class="chatbot-message bot-message">
+                Hello! 👋
+
+                I'm your IncidentIQ Assistant.
+
+                You can ask me:
+
+                • Show open incidents
+                • Show P1 tickets
+                • Show closed incidents
+                • How many unresolved tickets?
+                • Troubleshoot high CPU
+            </div>
+        </div>
+
+        <!-- Message Input -->
+        <form id="floatingChatForm">
+
+            <input
+                type="text"
+                id="floatingChatInput"
+                placeholder="Ask about incidents..."
+                maxlength="1000"
+                autocomplete="off"
+                required
+                aria-label="Chatbot message"
+            >
+
+            <button type="submit">
+                ➤
+            </button>
+
+        </form>
+
+        <div id="chatbotPagination" hidden>
+
+            <button type="button" id="chatPrev">
+                Previous
+            </button>
+
+            <span id="chatPageInfo"></span>
+
+            <button type="button" id="chatNext">
+                Next
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- ================= END FLOATING CHATBOT ================= -->
+
+    <!-- JAVASCRIPT FILE -->
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
