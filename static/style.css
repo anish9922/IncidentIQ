@@ -27,8 +27,6 @@ h3 {
 h1 {
   font-size: 30px;
 }
-span:not(.badge) {
-}
 h1 span,
 h2 span {
   color: #2bd7e4;
@@ -786,15 +784,59 @@ aside nav button[hidden] {
     display: none;
 }
 
-/* User Information */
+/* ================= USER DETAILS AT TOP ================= */
 
 .sidebottom {
-    margin-top: auto;
+    margin-top: 0;
 
     display: flex;
     flex-direction: column;
 
     gap: 12px;
+
+    padding: 15px;
+
+    background: #162944;
+
+    border: 1px solid #28476a;
+
+    border-radius: 12px;
+}
+
+/* Logged-in User Name */
+
+#identity {
+    color: #dceaff;
+
+    font-size: 15px;
+
+    font-weight: 600;
+
+    overflow-wrap: anywhere;
+}
+
+/* Logout Button */
+
+#logout {
+    width: 100%;
+
+    padding: 10px;
+
+    background: transparent;
+
+    border: 1px solid #694453;
+
+    border-radius: 8px;
+
+    color: #ff9eaa;
+
+    cursor: pointer;
+
+    transition: background 0.2s ease;
+}
+
+#logout:hover {
+    background: #432536;
 }
 
 /* ================= MAIN CONTENT FIX ================= */
@@ -1112,27 +1154,46 @@ body.chatbot-enabled #floatingChatbot {
     cursor: pointer;
 }
 
-/* Pagination */
+/* ================= CHATBOT PAGINATION ================= */
 
 #chatbotPagination {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px;
+
+    padding: 12px;
+
+    background: #14243d;
+
     border-top: 1px solid #28476a;
+
+    gap: 10px;
 }
+
+/* Important: Keep Pagination Hidden When Not Needed */
 
 #chatbotPagination[hidden] {
     display: none !important;
 }
 
+/* Pagination Buttons */
+
 #chatbotPagination button {
-    background: #23466a;
+    padding: 8px 14px;
+
+    background: #1468e8;
     color: white;
+
     border: none;
-    border-radius: 6px;
-    padding: 7px 12px;
+    border-radius: 8px;
+
     cursor: pointer;
+
+    transition: background 0.2s ease;
+}
+
+#chatbotPagination button:hover:not(:disabled) {
+    background: #00b8ff;
 }
 
 #chatbotPagination button:disabled {
@@ -1141,8 +1202,9 @@ body.chatbot-enabled #floatingChatbot {
 }
 
 #chatPageInfo {
-    font-size: 12px;
-    color: #cbd9eb;
+    font-size: 13px;
+    color: #dceaff;
+    white-space: nowrap;
 }
 
 /* Mobile */
@@ -1157,4 +1219,68 @@ body.chatbot-enabled #floatingChatbot {
         width: min(370px, calc(100vw - 24px));
         height: min(480px, 70vh);
     }
+}
+
+/* ================= MAIN CHATBOT PAGINATION ================= */
+
+#mainChatPagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 12px;
+
+    padding: 15px;
+    margin-top: 10px;
+
+    background: #14243d;
+
+    border-top: 1px solid #28476a;
+
+    border-radius: 0 0 12px 12px;
+}
+
+#mainChatPagination[hidden] {
+    display: none !important;
+}
+
+#mainChatPagination button {
+    background: #1468e8;
+    color: white;
+
+    border: none;
+    border-radius: 8px;
+
+    padding: 10px 15px;
+
+    cursor: pointer;
+
+    transition: background 0.2s ease;
+}
+
+#mainChatPagination button:hover:not(:disabled) {
+    background: #00b8ff;
+}
+
+#mainChatPagination button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+#mainChatPageInfo {
+    color: #dceaff;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+/* ResolveIQ Chatbot Branding */
+
+.chatbot-header h3 {
+    color: #ffffff;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.chatbot-header h3:hover {
+    text-shadow: 0 0 12px rgba(0, 220, 255, 0.8);
 }

@@ -89,6 +89,17 @@
 
             <h2>◈ Incident<span>IQ</span></h2>
 
+            <!-- USER INFORMATION -->
+            <div class="sidebottom">
+
+                <span id="identity"></span>
+
+                <button type="button" id="logout">
+                    Log out ↗
+                </button>
+
+            </div>
+
             <p class="muted">SUPPORT OPERATIONS</p>
 
             <nav>
@@ -99,6 +110,15 @@
 
     <button type="button" data-view="incidents">
         ▤ Incidents
+    </button>
+
+    <button
+        type="button"
+        data-view="history"
+        id="incidentHistoryButton"
+        hidden
+    >
+        ◷ Incident History
     </button>
 
     <button type="button" data-view="monitor">
@@ -114,7 +134,7 @@
     </button>
 
     <button type="button" data-view="chat">
-        ✦ Chatbot Assistant
+        ✦ IQBot 
     </button>
 
     <button
@@ -131,17 +151,6 @@
     </button>
 
 </nav>
-
-            <!-- USER INFORMATION -->
-            <div class="sidebottom">
-
-                <span id="identity"></span>
-
-                <button type="button" id="logout">
-                    Log out ↗
-                </button>
-
-            </div>
 
         </aside>
 
@@ -215,7 +224,7 @@
         <div class="chatbot-header">
 
             <div>
-                <h3>✦ IncidentIQ Assistant</h3>
+                <h3>✦ IQBot</h3>
                 <small>Production Support Chatbot</small>
             </div>
 
@@ -270,16 +279,17 @@
 
         </form>
 
+        <!-- CHATBOT PAGINATION -->
         <div id="chatbotPagination" hidden>
 
             <button type="button" id="chatPrev">
-                Previous
+                ◀ Previous
             </button>
 
             <span id="chatPageInfo"></span>
 
             <button type="button" id="chatNext">
-                Next
+                Next ▶
             </button>
 
         </div>

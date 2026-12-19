@@ -31,7 +31,7 @@ SELECT id, title, application, priority, status, assigned_to, created_at FROM in
 Do not share stored password hashes. PostgreSQL persists records even after Flask stops.
 
 ## 4. API endpoints
-`POST /api/register`, `POST /api/login`, `POST /api/logout`, `GET/PATCH /api/me`, `POST /api/me/password`, `GET /api/engineers`, `GET/POST /api/incidents`, `PATCH /api/incidents/{id}`, `GET /api/dashboard`, `GET /api/monitoring`, `POST /api/chat`.
+`POST /api/register`, `POST /api/login`, `POST /api/logout`, `GET/PATCH /api/me`, `POST /api/me/password`, `GET /api/engineers`, `GET/POST /api/incidents`, `PATCH /api/incidents/{id}`, `DELETE /api/incidents/{id}` (admin only; archives the incident), `GET /api/incidents/{id}/history`, `GET /api/admin/incident-history` (admin only), `GET /api/dashboard`, `GET /api/monitoring`, `POST /api/chat`.
 
 ## 5. Git
 ```bash

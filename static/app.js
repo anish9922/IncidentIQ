@@ -40,7 +40,9 @@ async function api(url, method = "GET", data) {
     }));
 
     if (!res.ok) {
-        throw new Error(json.error || "Request failed");
+        const error = new Error(json.error || "Request failed");
+        error.status = res.status;
+        throw error;
     }
 
     return json;
@@ -166,6 +168,12 @@ function start() {
             user.role !== "admin";
     }
 
+    const historyButton = $("incidentHistoryButton");
+
+    if (historyButton) {
+        historyButton.hidden = user.role !== "admin";
+    }
+
     show("dashboard");
 }
 
@@ -180,6 +188,30 @@ async function show(name) {
         notice("Admin access required", true);
 
         return;
+    }
+
+    if (name === "history" && user.role !== "admin") {
+
+        notice("Admin access required", true);
+
+        return;
+    }
+
+    // Hide the floating chatbot while the sidebar chatbot page is open
+    const floatingChatbot = document.getElementById("floatingChatbot");
+
+    if (floatingChatbot) {
+
+        if (name === "chat") {
+
+            floatingChatbot.style.display = "none";
+
+        } else {
+
+            floatingChatbot.style.display = "";
+
+        }
+
     }
 
     view = name;
@@ -201,9 +233,10 @@ async function show(name) {
         monitor: "Application Monitoring",
         sla: "SLA Management",
         guide: "Troubleshooting Guidelines",
-        chat: "Support Chatbot",
+        chat: "✦ IQBot",
         settings: "Profile & Settings",
-        users: "User Management"
+        users: "User Management",
+        history: "Incident Activity History"
     };
 
     $("heading").textContent =
@@ -222,7 +255,8 @@ async function show(name) {
         guide: guide,
         chat: chat,
         settings: settings,
-        users: userManagement
+        users: userManagement,
+        history: incidentHistory
     };
 
     try {
@@ -285,9 +319,102 @@ function bars(obj) {
 }
 
 
+// ================= INCIDENT HISTORY PAGE =================
+
+async function incidentHistory() {
+
+    const response = await api(
+        "/api/admin/incident-history"
+    );
+
+    const activities = response.items;
+
+    $("content").innerHTML = `
+
+        <div class="panel">
+
+            <h3>Incident Activity History</h3>
+
+            <p class="hint">
+                Track incident creation, assignments,
+                status changes, resolution and closure.
+            </p>
+
+            <div class="tablewrap">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Incident ID</th>
+                            <th>Action</th>
+                            <th>Old Status</th>
+                            <th>New Status</th>
+                            <th>Performed By</th>
+                            <th>Date & Time</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="historyTableBody"></tbody>
+
+                </table>
+
+            </div>
+
+            <p id="historyCount"></p>
+
+        </div>
+    `;
+
+    const tbody = $("historyTableBody");
+
+    activities.forEach((activity) => {
+
+        const row = document.createElement("tr");
+
+        const values = [
+            activity.incident_id,
+            activity.action,
+            activity.old_status || "-",
+            activity.new_status || "-",
+            activity.performed_by_name || "Unknown",
+            activity.created_at
+        ];
+
+        values.forEach((value) => {
+
+            const cell = document.createElement("td");
+
+            cell.textContent = value;
+
+            row.appendChild(cell);
+
+        });
+
+        tbody.appendChild(row);
+
+    });
+
+    $("historyCount").textContent =
+        `${response.total} total activities`;
+}
+
+
 // ================= DASHBOARD =================
 
 async function dashboard() {
+
+    const isAdmin = user.role === "admin";
+
+    const dashboardTitle = isAdmin
+        ? "Admin Dashboard"
+        : "Engineer Dashboard";
+
+    const ticketLabel = isAdmin
+        ? "TOTAL INCIDENTS"
+        : "MY ASSIGNED INCIDENTS";
+
+    $("heading").textContent = dashboardTitle;
 
     const [data, monitoring] = await Promise.all([
         api("/api/dashboard"),
@@ -298,18 +425,25 @@ async function dashboard() {
         data.statuses.Open +
         data.statuses["In Progress"];
 
+    const openLabel =
+        isAdmin
+            ? "OPEN INCIDENTS"
+            : "MY OPEN INCIDENTS";
+
     $("content").innerHTML = `
 
         <div class="grid">
 
             ${card(
-                "TOTAL TICKETS",
+                ticketLabel,
                 data.total,
-                "All incidents"
+                isAdmin
+                    ? "All incidents"
+                    : "Assigned to you"
             )}
 
             ${card(
-                "OPEN",
+                openLabel,
                 data.statuses.Open,
                 "Awaiting action"
             )}
@@ -388,11 +522,15 @@ async function dashboard() {
 
 async function incidents() {
 
+    const isAdmin = user.role === "admin";
+
     engineers = (
         await api("/api/engineers")
     ).engineers;
 
     $("content").innerHTML = `
+
+        ${isAdmin ? `
 
         <div class="panel">
 
@@ -455,11 +593,15 @@ async function incidents() {
 
         <br>
 
+        ` : ""}
+
         <div class="panel">
 
             <div class="toolbar">
 
-                <h3>Incident Queue</h3>
+                <h3>
+                    ${isAdmin ? "Incident Queue" : "My Assigned Incidents"}
+                </h3>
 
                 <select id="filterStatus">
                     <option value="">All statuses</option>
@@ -483,35 +625,44 @@ async function incidents() {
         </div>
     `;
 
-    $("newTicket").onsubmit = async (e) => {
+    if (isAdmin && $("newTicket")) {
 
-        e.preventDefault();
+        $("newTicket").onsubmit = async (e) => {
 
-        try {
+            e.preventDefault();
 
-            const data = Object.fromEntries(
-                new FormData(e.target)
-            );
+            try {
 
-            await api(
-                "/api/incidents",
-                "POST",
-                data
-            );
+                const data = Object.fromEntries(
+                    new FormData(e.target)
+                );
 
-            e.target.reset();
+                await api(
+                    "/api/incidents",
+                    "POST",
+                    data
+                );
 
-            notice("Ticket created successfully");
+                e.target.reset();
 
-            page = 1;
+                // Reset incident filters
+                $("filterStatus").value = "";
+                $("filterPriority").value = "";
 
-            await loadTickets();
+                // Return to the first page
+                page = 1;
 
-        } catch (error) {
+                // Refresh the incident queue
+                await loadTickets();
 
-            notice(error.message, true);
-        }
-    };
+                notice("Ticket created successfully");
+
+            } catch (error) {
+
+                notice(error.message, true);
+            }
+        };
+    }
 
     ["filterStatus", "filterPriority"].forEach((id) => {
 
@@ -985,62 +1136,179 @@ function chat() {
                 id="chatlog"
                 aria-live="polite"
             >
-
                 <div class="bubble bot">
                     Hello! How can I help with your incidents?
                 </div>
-
             </div>
 
             <form class="chatentry" id="chatForm">
 
                 <input
                     id="chatInput"
-                    placeholder="Ask your question..."
+                    placeholder="Ask about incidents..."
                     required
                     maxlength="1000"
                     aria-label="Message"
                 >
 
-                <button class="primary">
+                <button class="primary" type="submit">
                     Send
                 </button>
 
             </form>
 
+            <!-- MAIN CHATBOT PAGINATION -->
+
+            <div id="mainChatPagination" hidden>
+
+                <button
+                    type="button"
+                    id="mainChatPrev"
+                >
+                    ◀ Previous
+                </button>
+
+                <span id="mainChatPageInfo"></span>
+
+                <button
+                    type="button"
+                    id="mainChatNext"
+                >
+                    Next ▶
+                </button>
+
+            </div>
+
         </div>
     `;
 
-    $("chatForm").onsubmit = async (e) => {
+    let mainChatQuestion = "";
+    let mainChatPage = 1;
+    let mainChatTotalPages = 1;
 
-        e.preventDefault();
+    // ================= SEND CHAT MESSAGE =================
 
-        const message = $("chatInput").value.trim();
+    async function sendMainChat(message, requestedPage = 1) {
 
-        if (!message) return;
+        const input = $("chatInput");
 
-        addBubble(message, "mine");
-
-        $("chatInput").value = "";
+        input.disabled = true;
 
         try {
 
             const response = await api(
                 "/api/chat",
                 "POST",
-                { message }
+                {
+                    message: message,
+                    page: requestedPage
+                }
             );
 
+            // Display chatbot response
             addBubble(
                 response.reply || "No response available.",
                 "bot"
             );
 
+            // Update pagination details
+            mainChatPage = response.page || 1;
+
+            mainChatTotalPages =
+                response.total_pages || 1;
+
+            const pagination = $("mainChatPagination");
+
+            if (mainChatTotalPages > 1) {
+
+                pagination.hidden = false;
+
+                $("mainChatPageInfo").textContent =
+                    `Page ${mainChatPage} of ${mainChatTotalPages}`;
+
+                $("mainChatPrev").disabled =
+                    mainChatPage <= 1;
+
+                $("mainChatNext").disabled =
+                    mainChatPage >= mainChatTotalPages;
+
+            } else {
+
+                pagination.hidden = true;
+
+            }
+
         } catch (error) {
 
-            addBubble(error.message, "bot");
+            addBubble(
+                "Error: " + error.message,
+                "bot"
+            );
+
+        } finally {
+
+            input.disabled = false;
+
+            input.focus();
+
         }
+
+    }
+
+    // ================= SUBMIT MESSAGE =================
+
+    $("chatForm").onsubmit = async function (event) {
+
+        event.preventDefault();
+
+        const message = $("chatInput").value.trim();
+
+        if (!message) return;
+
+        mainChatQuestion = message;
+
+        mainChatPage = 1;
+
+        $("mainChatPagination").hidden = true;
+
+        addBubble(message, "mine");
+
+        $("chatInput").value = "";
+
+        await sendMainChat(message, 1);
+
     };
+
+    // ================= PREVIOUS PAGE =================
+
+    $("mainChatPrev").onclick = async function () {
+
+        if (mainChatPage <= 1) return;
+
+        $("mainChatPrev").disabled = true;
+
+        await sendMainChat(
+            mainChatQuestion,
+            mainChatPage - 1
+        );
+
+    };
+
+    // ================= NEXT PAGE =================
+
+    $("mainChatNext").onclick = async function () {
+
+        if (mainChatPage >= mainChatTotalPages) return;
+
+        $("mainChatNext").disabled = true;
+
+        await sendMainChat(
+            mainChatQuestion,
+            mainChatPage + 1
+        );
+
+    };
+
 }
 
 
@@ -1512,11 +1780,9 @@ function displayFloatingMessage(message, sender) {
 }
 
 
-// ================= SEND FLOATING CHAT MESSAGE =================
+// ================= CHATBOT PAGINATION =================
 
-async function sendFloatingChat(message, currentPage = 1) {
-
-    if (!floatingChatInput) return;
+async function sendFloatingChat(message, page = 1) {
 
     floatingChatInput.disabled = true;
 
@@ -1527,38 +1793,39 @@ async function sendFloatingChat(message, currentPage = 1) {
             "POST",
             {
                 message: message,
-                page: currentPage
+                page: page
             }
         );
 
+        // Display chatbot response
         displayFloatingMessage(
             response.reply || "No response available.",
             "bot"
         );
 
-        // Show pagination when backend supports it
+        // Update current page
+        currentChatPage = response.page || 1;
+
+        // Show pagination only when multiple pages exist
         if (
-            chatbotPagination &&
             response.total_pages &&
             response.total_pages > 1
         ) {
 
             chatbotPagination.hidden = false;
 
-            currentChatPage = response.page;
-
             chatPageInfo.textContent =
-                `Page ${response.page} of ${response.total_pages}`;
+                `Page ${currentChatPage} of ${response.total_pages}`;
 
-            chatPrev.disabled =
-                response.page <= 1;
+            chatPrev.disabled = currentChatPage <= 1;
 
             chatNext.disabled =
-                response.page >= response.total_pages;
+                currentChatPage >= response.total_pages;
 
-        } else if (chatbotPagination) {
+        } else {
 
             chatbotPagination.hidden = true;
+
         }
 
     } catch (error) {
@@ -1573,9 +1840,10 @@ async function sendFloatingChat(message, currentPage = 1) {
         floatingChatInput.disabled = false;
 
         floatingChatInput.focus();
-    }
-}
 
+    }
+
+}
 
 // ================= FLOATING CHAT FORM =================
 
@@ -1641,34 +1909,30 @@ if (chatNext) {
 }
 
 
-// ================= CHECK EXISTING LOGIN =================
-
-// ================= FORCE LOGIN ON PAGE LOAD =================
+// ================= RESTORE EXISTING LOGIN =================
 
 async function initializeApp() {
 
+    $("auth").hidden = true;
+    $("app").hidden = true;
+
     try {
-        // Clear any previous login session
-        await api("/api/logout", "POST");
+        const response = await api("/api/me");
+        user = response.user;
+        start();
 
     } catch (error) {
-        console.error("Session cleanup failed:", error);
+        user = null;
+        $("app").hidden = true;
+        $("auth").hidden = false;
+        document.body.classList.remove("chatbot-enabled");
+        authMode(false);
+
+        if (error.status !== 401) {
+            console.error("Session restore failed:", error);
+            alert(`Unable to restore your session: ${error.message}`);
+        }
     }
-
-    // Remove previous user information
-    user = null;
-
-    // Hide dashboard
-    document.getElementById("app").hidden = true;
-
-    // Display login screen
-    document.getElementById("auth").hidden = false;
-
-    // Hide floating chatbot
-    document.body.classList.remove("chatbot-enabled");
-
-    // Display login form
-    authMode(false);
 }
 
 // Execute when application opens

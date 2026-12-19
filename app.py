@@ -118,6 +118,38 @@ def incident_dict(row):
     result.update(SLAService.details(row))
     return result
 
+# ================= INCIDENT ACTIVITY LOGGER =================
+
+def log_incident_activity(
+    db,
+    incident_id,
+    action,
+    old_status=None,
+    new_status=None,
+    details=None
+):
+    db.execute(
+        """
+        INSERT INTO incident_history (
+            incident_id,
+            action,
+            old_status,
+            new_status,
+            performed_by,
+            details
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (
+            incident_id,
+            action,
+            old_status,
+            new_status,
+            session['user_id'],
+            details
+        )
+    )
+
 @app.errorhandler(ValueError)
 def validation_error(exc): return response_error(str(exc))
 
@@ -268,18 +300,128 @@ def login():
     return jsonify(user={'id':user['id'],'name':user['name'],'email':user['email'],'role':user['role']})
 
 @app.post('/api/logout')
-def logout(): session.clear(); return jsonify(message='Logged out')
+def logout(): 
+    """
+    User Logout
+    ---
+    tags:
+      - Authentication
+    summary: Log out the current user
+    description: >
+      Clears the current Flask session and logs out
+      the authenticated Admin or Engineer.
+      No request body is required.
+    produces:
+      - application/json
+    responses:
+      200:
+        description: Logout successful
+        schema:
+          type: object
+          properties:
+            message:
+              type: string
+              example: Logged out
+    """
+    session.clear(); return jsonify(message='Logged out')
+
+
+  # ================= VIEW USER PROFILE =================
 
 @app.get('/api/me')
 @require_login
 def me():
-    row=get_db().execute('SELECT id,name,email,role FROM users WHERE id=?',(session['user_id'],)).fetchone()
-    if not row: session.clear(); return response_error('Account not found',401)
+    """
+    Get Current User Profile
+    ---
+    tags:
+      - Profile Management
+
+    summary: Retrieve logged-in user details
+
+    description: >
+      Retrieves the current user's profile using
+      the user ID stored in the Flask session.
+      No request body is required.
+
+    produces:
+      - application/json
+
+    responses:
+      200:
+        description: User profile retrieved successfully
+        schema:
+          type: object
+          properties:
+            user:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  example: 1
+                name:
+                  type: string
+                  example: Anish
+                email:
+                  type: string
+                  example: anish@example.com
+                role:
+                  type: string
+                  example: admin
+
+      401:
+        description: User not authenticated
+    """
+
+    row = get_db().execute(
+        'SELECT id, name, email, role FROM users WHERE id=?',
+        (session['user_id'],)
+    ).fetchone()
+
+    if not row:
+        session.clear()
+        return response_error('Account not found', 401)
+
     return jsonify(user=dict(row))
 
 @app.patch('/api/me')
 @require_login
 def update_profile():
+    """
+    Update User Profile
+    ---
+    tags:
+      - Profile Management
+    summary: Update the logged-in user's name
+    description: >
+      Updates the name of the authenticated user
+      in the PostgreSQL users table.
+    consumes:
+      - application/json
+    produces:
+      - application/json
+    parameters:
+      - in: body
+        name: profile
+        required: true
+        schema:
+          type: object
+          required:
+            - name
+          properties:
+            name:
+              type: string
+              minLength: 2
+              maxLength: 80
+              example: Anish Shukla
+    responses:
+      200:
+        description: Profile updated successfully
+      400:
+        description: Invalid name
+      401:
+        description: Login required
+    """
     data=body(); name=str(data.get('name','')).strip()
     if not 2<=len(name)<=80: raise ValueError('Name must be 2 to 80 characters')
     db=get_db(); db.execute('UPDATE users SET name=? WHERE id=?',(name,session['user_id']));db.commit()
@@ -288,6 +430,49 @@ def update_profile():
 @app.post('/api/me/password')
 @require_login
 def change_password():
+    """
+    Change User Password
+    ---
+    tags:
+      - Profile Management
+    summary: Change the current user's password
+    description: >
+      Verifies the existing password and stores
+      a secure hash of the new password in PostgreSQL.
+    consumes:
+      - application/json
+    produces:
+      - application/json
+    parameters:
+      - in: body
+        name: password_details
+        required: true
+        schema:
+          type: object
+          required:
+            - old_password
+            - new_password
+          properties:
+            old_password:
+              type: string
+              format: password
+              example: OldPassword123
+            new_password:
+              type: string
+              format: password
+              minLength: 8
+              maxLength: 128
+              example: NewPassword123
+    responses:
+      200:
+        description: Password changed successfully
+      400:
+        description: Invalid new password
+      401:
+        description: Login required
+      403:
+        description: Current password incorrect
+    """
     data=body(); db=get_db()
     row=db.execute('SELECT password FROM users WHERE id=?',(session['user_id'],)).fetchone()
     if not check_password_hash(row['password'],str(data.get('old_password',''))): return response_error('Current password incorrect',403)
@@ -299,6 +484,42 @@ def change_password():
 @app.get('/api/engineers')
 @require_login
 def engineers():
+    """
+    Get All Engineers
+    ---
+    tags:
+      - Engineer Management
+    summary: Retrieve registered Engineers
+    description: >
+      Retrieves the ID, name, and email of users
+      whose role is engineer.
+      Results are sorted alphabetically by name.
+      No request body is required.
+    produces:
+      - application/json
+    responses:
+      200:
+        description: Engineer list retrieved successfully
+        schema:
+          type: object
+          properties:
+            engineers:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                    example: 2
+                  name:
+                    type: string
+                    example: Rahul Sharma
+                  email:
+                    type: string
+                    example: rahul@example.com
+      401:
+        description: Login required
+    """
     return jsonify(engineers=[dict(x) for x in get_db().execute("SELECT id,name,email FROM users WHERE role='engineer' ORDER BY name")])
 
 @app.get('/api/incidents')
@@ -358,24 +579,68 @@ def incidents():
       401:
         description: Login required
     """
-    db=get_db()
-    try: page=max(1,int(request.args.get('page',1)));size=min(50,max(1,int(request.args.get('size',8))))
-    except ValueError: raise ValueError('Invalid pagination')
-    status=request.args.get('status',''); priority=request.args.get('priority','')
-    where=[];params=[]
+    db = get_db()
+
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+        size = min(50, max(1, int(request.args.get('size', 8))))
+    except ValueError:
+        raise ValueError('Invalid pagination')
+
+    status = request.args.get('status', '')
+    priority = request.args.get('priority', '')
+
+    conditions = ['i.is_archived=FALSE']
+    params = []
+
     if status:
-        if status not in ('Open','In Progress','Resolved','Closed'): raise ValueError('Invalid status')
-        where.append('i.status=?');params.append(status)
+        if status not in ('Open', 'In Progress', 'Resolved', 'Closed'):
+            raise ValueError('Invalid status')
+
+        conditions.append('i.status=?')
+        params.append(status)
+
     if priority:
-        if priority not in ('P1','P2','P3'): raise ValueError('Invalid priority')
-        where.append('i.priority=?');params.append(priority)
-    clause=' WHERE '+' AND '.join(where) if where else ''
-    count=db.execute('SELECT COUNT(*) AS n FROM incidents i'+clause,params).fetchone()['n']
-    rows=db.execute('SELECT i.*,u.name AS assignee FROM incidents i LEFT JOIN users u ON u.id=i.assigned_to'+clause+' ORDER BY i.id DESC LIMIT ? OFFSET ?',params+[size,(page-1)*size]).fetchall()
-    return jsonify(items=[incident_dict(x) for x in rows],total=count,page=page,size=size)
+        if priority not in ('P1', 'P2', 'P3'):
+            raise ValueError('Invalid priority')
+
+        conditions.append('i.priority=?')
+        params.append(priority)
+
+    if session.get('role') == 'engineer':
+        conditions.append('i.assigned_to=?')
+        params.append(session['user_id'])
+
+    clause = (
+        ' WHERE ' + ' AND '.join(conditions)
+        if conditions else ''
+    )
+
+    total = db.execute(
+        'SELECT COUNT(*) AS n FROM incidents i' + clause,
+        params
+    ).fetchone()['n']
+
+    rows = db.execute(
+        '''
+        SELECT i.*, u.name AS assignee
+        FROM incidents i
+        LEFT JOIN users u ON u.id=i.assigned_to
+        '''
+        + clause +
+        ' ORDER BY i.id DESC LIMIT ? OFFSET ?',
+        params + [size, (page - 1) * size]
+    ).fetchall()
+
+    return jsonify(
+        items=[incident_dict(row) for row in rows],
+        total=total,
+        page=page,
+        size=size
+    )
 
 @app.post('/api/incidents')
-@require_login
+@admin_only
 def create_incident():
     """
     Create Incident
@@ -428,17 +693,165 @@ def create_incident():
       401:
         description: Login required
     """
-    data=body();title=str(data.get('title','')).strip();application=str(data.get('application','')).strip();description=str(data.get('description','')).strip();priority=data.get('priority')
-    if not 3<=len(title)<=120 or not 2<=len(application)<=80 or not 5<=len(description)<=2000: raise ValueError('Title (3-120), application (2-80), description (5-2000) required')
-    if priority not in ('P1','P2','P3'): raise ValueError('Priority must be P1, P2 or P3')
-    db=get_db();cur=db.execute('INSERT INTO incidents(title,application,description,priority,created_by) VALUES(?,?,?,?,?) RETURNING id',(title,application,description,priority,session['user_id']));db.commit()
-    return jsonify(id=cur.fetchone()['id'],message='Incident created'),201
+    data = body()
+
+    title = str(data.get('title', '')).strip()
+    application = str(data.get('application', '')).strip()
+    description = str(data.get('description', '')).strip()
+    priority = data.get('priority')
+
+    if not (
+        3 <= len(title) <= 120
+        and 2 <= len(application) <= 80
+        and 5 <= len(description) <= 2000
+    ):
+        raise ValueError(
+            'Title (3-120), application (2-80), '
+            'description (5-2000) required'
+        )
+
+    if priority not in ('P1', 'P2', 'P3'):
+        raise ValueError('Priority must be P1, P2 or P3')
+
+    db = get_db()
+
+    user_id = session['user_id']
+
+    # Automatically assign tickets created by Engineers
+    assigned_to = (
+        user_id if session['role'] == 'engineer' else None
+    )
+
+    cursor = db.execute(
+        """
+        INSERT INTO incidents (
+            title,
+            application,
+            description,
+            priority,
+            created_by,
+            assigned_to
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+        RETURNING id
+        """,
+        (
+            title,
+            application,
+            description,
+            priority,
+            user_id,
+            assigned_to
+        )
+    )
+
+    ticket_id = cursor.fetchone()['id']
+
+    log_incident_activity(
+        db=db,
+        incident_id=ticket_id,
+        action="CREATED",
+        new_status="Open",
+        details="New incident created"
+    )
+
+    db.commit()
+
+    return jsonify(
+        id=ticket_id,
+        message='Incident created'
+    ), 201
 
 @app.patch('/api/incidents/<int:ticket_id>')
 @require_login
 def update_incident(ticket_id):
+    """
+    Update Incident
+    ---
+    tags:
+      - Incident Management
+    summary: Update incident status or Engineer assignment
+    description: >
+      Updates an existing incident in PostgreSQL.
+      Admins can assign Engineers.
+      Only Admins can reopen Closed incidents.
+      At least one update field must be provided.
+    consumes:
+      - application/json
+    produces:
+      - application/json
+    parameters:
+      - name: ticket_id
+        in: path
+        type: integer
+        required: true
+        description: Unique incident ID
+        example: 101
+      - in: body
+        name: incident_update
+        required: true
+        schema:
+          type: object
+          properties:
+            status:
+              type: string
+              enum:
+                - Open
+                - In Progress
+                - Resolved
+                - Closed
+              example: In Progress
+            assigned_to:
+              type: integer
+              x-nullable: true
+              description: Engineer ID or null to unassign
+              example: 2
+    responses:
+      200:
+        description: Incident updated successfully
+      400:
+        description: Invalid status, Engineer, or empty update
+      401:
+        description: Login required
+      403:
+        description: Insufficient permissions
+      404:
+        description: Incident not found
+    """
     data=body();db=get_db();row=db.execute('SELECT * FROM incidents WHERE id=?',(ticket_id,)).fetchone()
     if not row: return response_error('Incident not found',404)
+    if row['is_archived']:
+        return response_error('Incident is archived', 409)
+
+    if session['role'] == 'engineer':
+        if row['assigned_to'] != session['user_id']:
+            return response_error(
+                'You can update only your assigned incidents',
+                403
+            )
+
+        if 'status' in data and data['status'] == 'Closed':
+            return response_error(
+                'Only Admin can close incidents',
+                403
+            )
+
+        if row['status'] == 'Closed':
+            return response_error(
+                'Only Admin can reopen closed incidents',
+                403
+            )
+
+        if (
+            'status' in data
+            and data['status'] not in ('In Progress', 'Resolved')
+        ):
+            return response_error(
+                'Engineers can only mark assigned tickets '
+                'as In Progress or Resolved',
+                403
+            )
+
     updates=[];params=[]
     if 'status' in data:
         status=data['status']
@@ -455,19 +868,272 @@ def update_incident(ticket_id):
         updates.append('assigned_to=?');params.append(engineer)
     if not updates: raise ValueError('Provide status or assigned_to')
     updates.append("updated_at=to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')")
-    db.execute('UPDATE incidents SET '+','.join(updates)+' WHERE id=?',params+[ticket_id]);db.commit()
+    db.execute('UPDATE incidents SET '+','.join(updates)+' WHERE id=?',params+[ticket_id])
+
+    if 'status' in data and data['status'] != row['status']:
+        log_incident_activity(
+            db,
+            ticket_id,
+            "STATUS_CHANGED",
+            old_status=row['status'],
+            new_status=data['status'],
+            details="Incident status updated"
+        )
+
+    if (
+        'assigned_to' in data
+        and data['assigned_to'] != row['assigned_to']
+    ):
+        log_incident_activity(
+            db,
+            ticket_id,
+            "ASSIGNED",
+            old_status=row['status'],
+            new_status=data.get('status', row['status']),
+            details=(
+                f"Engineer changed from "
+                f"{row['assigned_to']} to "
+                f"{data['assigned_to']}"
+            )
+        )
+
+    db.commit()
     return jsonify(message='Incident updated')
+
+@app.get('/api/incidents/<int:ticket_id>/history')
+@require_login
+def get_incident_history(ticket_id):
+    db = get_db()
+
+    incident = db.execute(
+        """
+        SELECT id, assigned_to
+        FROM incidents
+        WHERE id=?
+        """,
+        (ticket_id,)
+    ).fetchone()
+
+    if not incident:
+        return response_error('Incident not found', 404)
+
+    if (
+        session['role'] != 'admin'
+        and incident['assigned_to'] != session['user_id']
+    ):
+        return response_error('Access denied', 403)
+
+    rows = db.execute(
+        """
+        SELECT
+            h.id,
+            h.incident_id,
+            h.action,
+            h.old_status,
+            h.new_status,
+            h.details,
+            h.created_at,
+            u.name AS performed_by_name
+        FROM incident_history h
+        LEFT JOIN users u ON h.performed_by = u.id
+        WHERE h.incident_id=?
+        ORDER BY h.created_at DESC, h.id DESC
+        """,
+        (ticket_id,)
+    ).fetchall()
+
+    return jsonify(
+        history=[dict(row) for row in rows]
+    )
+
+@app.get('/api/admin/incident-history')
+@admin_only
+def all_incident_history():
+    db = get_db()
+
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+    except ValueError:
+        raise ValueError('Invalid page number')
+
+    size = 20
+
+    total = db.execute(
+        "SELECT COUNT(*) AS total FROM incident_history"
+    ).fetchone()['total']
+
+    rows = db.execute(
+        """
+        SELECT
+            h.id,
+            h.incident_id,
+            h.action,
+            h.old_status,
+            h.new_status,
+            h.details,
+            h.created_at,
+            u.name AS performed_by_name
+        FROM incident_history h
+        LEFT JOIN users u ON h.performed_by = u.id
+        ORDER BY h.created_at DESC, h.id DESC
+        LIMIT ? OFFSET ?
+        """,
+        (size, (page - 1) * size)
+    ).fetchall()
+
+    return jsonify(
+        items=[dict(row) for row in rows],
+        total=total,
+        page=page,
+        size=size
+    )
+
+@app.delete('/api/incidents/<int:ticket_id>')
+@admin_only
+def archive_incident(ticket_id):
+    db = get_db()
+
+    incident = db.execute(
+        """
+        SELECT id, status, is_archived
+        FROM incidents
+        WHERE id=?
+        """,
+        (ticket_id,)
+    ).fetchone()
+
+    if not incident:
+        return response_error('Incident not found', 404)
+
+    if incident['is_archived']:
+        return response_error('Incident already archived', 409)
+
+    db.execute(
+        """
+        UPDATE incidents
+        SET is_archived=TRUE,
+            updated_at=to_char(
+                now() AT TIME ZONE 'UTC',
+                'YYYY-MM-DD HH24:MI:SS'
+            )
+        WHERE id=?
+        """,
+        (ticket_id,)
+    )
+
+    log_incident_activity(
+        db,
+        ticket_id,
+        "ARCHIVED",
+        old_status=incident['status'],
+        new_status=incident['status'],
+        details="Incident archived by Admin"
+    )
+
+    db.commit()
+
+    return jsonify(
+        message="Incident archived successfully"
+    )
 
 @app.get('/api/dashboard')
 @require_login
 def dashboard():
-    db=get_db()
-    rows=db.execute('SELECT status,priority,COUNT(*) n FROM incidents GROUP BY status,priority').fetchall()
-    statuses={s:0 for s in ('Open','In Progress','Resolved','Closed')};priorities={p:0 for p in ('P1','P2','P3')};unresolved={p:0 for p in priorities}
-    for r in rows:
-        statuses[r['status']]+=r['n'];priorities[r['priority']]+=r['n']
-        if r['status'] not in ('Resolved','Closed'): unresolved[r['priority']]+=r['n']
-    return jsonify(total=sum(statuses.values()),statuses=statuses,priorities=priorities,unresolved=unresolved)
+    """
+    Dashboard Statistics
+    ---
+    tags:
+      - Dashboard
+    summary: Retrieve incident dashboard statistics
+    description: >
+      Retrieves total incidents, counts by status,
+      counts by priority, and unresolved incident
+      counts by priority from PostgreSQL.
+      Unresolved includes Open and In Progress.
+      No request body is required.
+    produces:
+      - application/json
+    responses:
+      200:
+        description: Dashboard statistics retrieved
+        schema:
+          type: object
+          properties:
+            total:
+              type: integer
+              example: 1000
+            statuses:
+              type: object
+              additionalProperties:
+                type: integer
+            priorities:
+              type: object
+              additionalProperties:
+                type: integer
+            unresolved:
+              type: object
+              additionalProperties:
+                type: integer
+      401:
+        description: Login required
+    """
+    db = get_db()
+
+    user_id = session['user_id']
+    role = session['role']
+
+    if role == 'admin':
+        rows = db.execute(
+            '''
+            SELECT status, priority, COUNT(*) AS n
+            FROM incidents
+            WHERE is_archived=FALSE
+            GROUP BY status, priority
+            '''
+        ).fetchall()
+    else:
+        rows = db.execute(
+            '''
+            SELECT status, priority, COUNT(*) AS n
+            FROM incidents
+            WHERE assigned_to=? AND is_archived=FALSE
+            GROUP BY status, priority
+            ''',
+            (user_id,)
+        ).fetchall()
+
+    statuses = {
+        'Open': 0,
+        'In Progress': 0,
+        'Resolved': 0,
+        'Closed': 0
+    }
+
+    priorities = {
+        'P1': 0,
+        'P2': 0,
+        'P3': 0
+    }
+
+    unresolved = {
+        'P1': 0,
+        'P2': 0,
+        'P3': 0
+    }
+
+    for row in rows:
+        statuses[row['status']] += row['n']
+        priorities[row['priority']] += row['n']
+
+        if row['status'] in ('Open', 'In Progress'):
+            unresolved[row['priority']] += row['n']
+
+    return jsonify(
+        total=sum(statuses.values()),
+        statuses=statuses,
+        priorities=priorities,
+        unresolved=unresolved
+    )
 
 # ================= APPLICATION MONITORING =================
 
@@ -711,10 +1377,12 @@ def chat():
 
     if match:
 
-        ticket_id = int(match.group(1))
+        ticket_id = int(
+            match.group(1) or match.group(2)
+        )
 
         incident = db.execute(
-            "SELECT * FROM incidents WHERE id=?",
+            "SELECT * FROM incidents WHERE id=? AND is_archived=FALSE",
             (ticket_id,)
         ).fetchone()
 
@@ -722,6 +1390,16 @@ def chat():
             return jsonify(
                 reply=f"Incident #{ticket_id} was not found.",
                 tickets=[]
+            )
+
+        if (
+            incident
+            and session['role'] == 'engineer'
+            and incident['assigned_to'] != session['user_id']
+        ):
+            return response_error(
+                'You can view only your assigned incidents',
+                403
             )
 
         ticket = incident_dict(incident)
@@ -748,7 +1426,7 @@ def chat():
         ])
     ):
 
-        conditions = []
+        conditions = ['is_archived=FALSE']
         params = []
 
         if selected_status == "Unresolved":
@@ -766,6 +1444,10 @@ def chat():
 
             conditions.append("priority=?")
             params.append(selected_priority)
+
+        if session['role'] == 'engineer':
+            conditions.append('assigned_to=?')
+            params.append(session['user_id'])
 
         where_clause = ""
 
@@ -859,7 +1541,45 @@ def chat():
 @app.get('/api/admin/users')
 @admin_only
 def get_all_users():
-
+    """
+    Get All Registered Users
+    ---
+    tags:
+      - Admin Management
+    summary: Retrieve all Admin and Engineer accounts
+    description: >
+      Retrieves user ID, name, email, and role
+      from PostgreSQL. Only Admins can access
+      this endpoint. No request body is required.
+    produces:
+      - application/json
+    responses:
+      200:
+        description: Users retrieved successfully
+        schema:
+          type: object
+          properties:
+            users:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  role:
+                    type: string
+                    enum:
+                      - admin
+                      - engineer
+      401:
+        description: Login required
+      403:
+        description: Admin access required
+    """
     db = get_db()
 
     users = db.execute(
@@ -880,6 +1600,53 @@ def get_all_users():
 @app.patch('/api/admin/users/<int:user_id>/role')
 @admin_only
 def change_user_role(user_id):
+    """
+    Change User Role
+    ---
+    tags:
+      - Admin Management
+    summary: Promote an Engineer or change a user's role
+    description: >
+      Allows an authenticated Admin to change
+      another user's role to admin or engineer.
+      Admins cannot change their own role.
+    consumes:
+      - application/json
+    produces:
+      - application/json
+    parameters:
+      - name: user_id
+        in: path
+        type: integer
+        required: true
+        description: ID of the user whose role will change
+        example: 2
+      - in: body
+        name: role_update
+        required: true
+        schema:
+          type: object
+          required:
+            - role
+          properties:
+            role:
+              type: string
+              enum:
+                - admin
+                - engineer
+              example: admin
+    responses:
+      200:
+        description: User role updated successfully
+      400:
+        description: Invalid role
+      401:
+        description: Login required
+      403:
+        description: Admin access required or self-role change
+      404:
+        description: User not found
+    """
 
     data = body()
 
@@ -918,6 +1685,66 @@ def change_user_role(user_id):
 @app.post('/api/admin/create-admin')
 @admin_only
 def create_new_admin():
+    """
+    Create New Admin Account
+    ---
+    tags:
+      - Admin Management
+    summary: Create an additional Administrator account
+    description: >
+      Allows an authenticated Admin to create
+      another Admin account.
+      Passwords are securely hashed before storage.
+    consumes:
+      - application/json
+    produces:
+      - application/json
+    parameters:
+      - in: body
+        name: admin_details
+        required: true
+        schema:
+          type: object
+          required:
+            - name
+            - email
+            - password
+          properties:
+            name:
+              type: string
+              minLength: 2
+              maxLength: 80
+              example: New Administrator
+            email:
+              type: string
+              format: email
+              example: newadmin@example.com
+            password:
+              type: string
+              format: password
+              minLength: 8
+              maxLength: 128
+              example: SecurePassword123
+    responses:
+      201:
+        description: Admin account created successfully
+        schema:
+          type: object
+          properties:
+            id:
+              type: integer
+            message:
+              type: string
+              example: New Admin created successfully
+      400:
+        description: Invalid registration details
+      401:
+        description: Login required
+      403:
+        description: Admin access required
+      409:
+        description: Email already registered
+    """
 
     data = body()
 
